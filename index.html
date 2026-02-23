@@ -81,7 +81,7 @@
                 const text = textContent.items.map(item => item.str).join(" ");
                 
                 // Busca códigos de 16 dígitos (ajuste o regex se necessário)
-                const matches = text.match(/\d{16}/g); 
+                const matches = text.match(/\d{9}/g);
                 if (matches) {
                     matches.forEach(code => {
                         extractedData.push({ "Arquivo": file.name, "Página": i, "Código": code });
