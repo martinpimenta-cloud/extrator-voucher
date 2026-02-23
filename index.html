@@ -30,4 +30,145 @@
 
         /* Barra de progresso */
         .progress-wrapper { display: none; width: 100%; margin-top: 30px; text-align: left; }
-        .progress-labels { display: flex; justify-content: space-between
+        .progress-labels { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; color: #6366f1; margin-bottom: 8px; }
+        .progress-bar-bg { width: 100%; height: 8px; background: #e2e8f0; border-radius: 10px; overflow: hidden; }
+        .progress-bar-fill { width: 0%; height: 100%; background: #6366f1; transition: width 0.3s ease; }
+
+        #status-final { margin-top: 20px; font-weight: 600; color: #1e293b; }
+        footer { margin-top: auto; padding: 40px; color: #94a3b8; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">📄 PDF Code Extractor</div>
+    <div class="version">Versão 1.2</div>
+</header>
+
+<div class="container">
+    <h1>Converta PDFs em <span>Excel</span></h1>
+    <p class="subtitle">Extraia códigos de e-Ticket (9 dígitos) de forma automatizada e organizada.</p>
+
+    <div class="drop-zone" id="dropZone">
+        <div style="font-size: 40px; color: #6366f1; margin-bottom: 15px;">☁️</div>
+        <p><strong>Clique para selecionar ou arraste o arquivo PDF</strong></p>
+        <p style="color: #94a3b8; font-size: 0.9rem;">Apenas arquivos .pdf são suportados</p>
+        <button class="btn-select">Selecionar Arquivo</button>
+        <input type="file" id="fileInput" accept=".pdf" style="display: none;">
+    </div>
+
+    <div class="file-info-card" id="fileCard">
+        <div class="file-details">
+            <div class="file-icon">📄</div>
+            <div>
+                <div class="file-name" id="displayFileName">Nome_do_Arquivo.pdf</div>
+                <div class="file-size" id="displayFileSize">0.00 MB</div>
+            </div>
+        </div>
+        <button class="btn-extract" id="startBtn">⚙️ Extrair Códigos</button>
+    </div>
+
+    <div class="progress-wrapper" id="progressArea">
+        <div class="progress-labels">
+            <span>Processando...</span>
+            <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+    </div>
+
+    <div id="status-final"></div>
+</div>
+
+<footer>
+    © 2026 Extrator PDF Web. O processamento é local e seguro.
+</footer>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const fileCard = document.getElementById('fileCard');
+    const displayFileName = document.getElementById('displayFileName');
+    const displayFileSize = document.getElementById('displayFileSize');
+    const startBtn = document.getElementById('startBtn');
+    const progressArea = document.getElementById('progressArea');
+    const progressBar = document.getElementById('progressBar');
+    const progressPercent = document.getElementById('progressPercent');
+    const statusFinal = document.getElementById('status-final');
+
+    let currentFile = null;
+
+    dropZone.onclick = () => fileInput.click();
+
+    fileInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file && file.type === "application/pdf") {
+            currentFile = file;
+            displayFileName.innerText = file.name;
+            displayFileSize.innerText = (file.size / (1024 * 1024)).toFixed(2) + " MB";
+            fileCard.style.display = 'flex';
+            statusFinal.innerText = "";
+            progressArea.style.display = 'none';
+            progressBar.style.width = '0%';
+        }
+    };
+
+    startBtn.onclick = async () => {
+        if (!currentFile) return;
+
+        startBtn.disabled = true;
+        startBtn.style.opacity = '0.5';
+        progressArea.style.display = 'block';
+        statusFinal.innerText = "";
+
+        const reader = new FileReader();
+        reader.onload = async function() {
+            const typedarray = new Uint8Array(this.result);
+            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+            let extractedData = [];
+            const totalPages = pdf.numPages;
+
+            for (let i = 1; i <= totalPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                const text = textContent.items.map(item => item.str).join(" ");
+                
+                const matches = text.match(/\b\d{9}\b/g); 
+                if (matches) {
+                    const uniqueMatches = [...new Set(matches)];
+                    uniqueMatches.forEach(code => {
+                        extractedData.push({ "e-Ticket": code, "Página": i });
+                    });
+                }
+
+                // Atualiza barra de progresso
+                const percent = Math.round((i / totalPages) * 100);
+                progressBar.style.width = percent + "%";
+                progressPercent.innerText = percent + "%";
+            }
+
+            if (extractedData.length > 0) {
+                statusFinal.innerHTML = `✅ Finalizado! <strong>${extractedData.length}</strong> vouchers encontrados. <br> O download do Excel iniciará automaticamente.`;
+                exportToExcel(extractedData);
+            } else {
+                statusFinal.innerText = "❌ Nenhum código de 9 dígitos encontrado.";
+            }
+            startBtn.disabled = false;
+            startBtn.style.opacity = '1';
+        };
+        reader.readAsArrayBuffer(currentFile);
+    };
+
+    function exportToExcel(data) {
+        const worksheet = XLSX.utils.json_to_sheet(data);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Vouchers");
+        XLSX.writeFile(workbook, "vouchers_extraidos.xlsx");
+    }
+</script>
+
+</body>
+</html>
